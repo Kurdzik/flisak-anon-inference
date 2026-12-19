@@ -1,5 +1,6 @@
-# The anonymisation API, one service per model; each model is downloaded once, into the volume. The API speaks plain
-# HTTP, so its ports stay on localhost: put a TLS proxy in front to reach it from another machine.
+# The anonymisation API, one service per model; each model is downloaded once, into the volume, at the commit its
+# REVISION names (again when that changes). The API speaks plain HTTP, so its ports stay on localhost: put a TLS proxy
+# in front to reach it from another machine.
 x-image: &image
   image: flisak-anon-inference
   build: .
@@ -12,11 +13,12 @@ x-model: &model
     - sh
     - -ec
     - |
-      [ -f "/models/$$MODEL/manifest.json" ] && exit 0
+      [ -f "/models/$$MODEL/manifest.json" ] && [ "$$(cat "/models/$$MODEL.revision" 2>/dev/null)" = "$$REVISION" ] && exit 0
       rm -rf "/models/.tmp-$$MODEL" "/models/$$MODEL"
-      hf download "Kurdzik/$$MODEL" --local-dir "/models/.tmp-$$MODEL" --exclude .gitattributes
+      hf download "Kurdzik/$$MODEL" --revision "$$REVISION" --local-dir "/models/.tmp-$$MODEL" --exclude .gitattributes
       rm -rf "/models/.tmp-$$MODEL/.cache"
       mv "/models/.tmp-$$MODEL" "/models/$$MODEL"
+      echo "$$REVISION" > "/models/$$MODEL.revision"
 
 x-service: &service
   <<: *image
@@ -50,6 +52,7 @@ services:
     <<: *model
     environment:
       MODEL: flisak-anon-en
+      REVISION: 262144474f373387b8b00c08c70c16d5c1b95c26  # tag v0.3.0: flisak-anon-en 0.3.0
 
   polish:
     <<: *service
@@ -67,6 +70,7 @@ services:
     <<: *model
     environment:
       MODEL: flisak-anon
+      REVISION: fc560a3d63e79d4c3fafd8a64546d316c4bb7b98  # flisak-anon 0.1.0 with its manifest.json
 
 volumes:
   models:

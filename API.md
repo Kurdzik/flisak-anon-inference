@@ -3,10 +3,12 @@
 The HTTP contract and the rules of the service in `src/flisak_anon/`. It runs on premises, stateless, one model a
 process, and it is meant to be called by servers. A caller names what it wants masked in each request.
 
-Contract version 1.2 (code 0.1.1, models unchanged): every instance offers all eight features of api.3, and a Polish
+Contract version 1.2 (code 0.1.2): every instance offers all eight features of api.3, and a Polish
 instance gives one person's forms one label (A5). `ANON_LANGUAGE=en` adds the English rules of api.3 to the regex stage.
 The answer's shape is the same as in version 1.1. A `pl` server of version 1.1 answers a request naming `CARD_NUMBER`
-422 `unsupported_feature` with `param` `CARD_NUMBER`, and every other request as before.
+422 `unsupported_feature` with `param` `CARD_NUMBER`, and every other request as before. Code 0.1.2 keeps the contract:
+it serves flisak-anon-en 0.3.0 with its address rows switched off (api.3, *Not offered yet*) and downloads each model
+at a pinned Hub revision (README.md).
 
 ## api.1 Rules
 
@@ -124,9 +126,11 @@ a date or count written right after an E.164 number (+44 20 7946 0958 20 Oct), a
 numbers read as a US number or an SSN (250 500 1000).
 
 Not offered yet. Each needs a model or regex change and is measured before it is offered:
-- `ADDRESS`, a private person's street, number, postal code and town. This needs training: the model was taught streets as
-  text to keep (hard negatives), and FastPDN's head has road and city labels that nothing maps yet. It also needs a
-  postal-code regex.
+- `ADDRESS`, a private person's street, number, postal code and town. The Polish model was taught streets as text to
+  keep (hard negatives), and FastPDN's head has road and city labels that nothing maps yet; it also needs a
+  postal-code regex. flisak-anon-en 0.3.0 has address labels (`B-ADDRESS`, `I-ADDRESS`), but this code does not offer
+  them: it runs that model with their two rows switched off, so an address never takes a word from a name and every
+  address stays readable.
 - `PASSPORT` (check digit).
 - `NIP` (checksum). A sole trader's NIP identifies a person, a company's does not.
 - `PLATE` (vehicle registration).

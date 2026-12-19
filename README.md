@@ -15,16 +15,21 @@ It has two stages, and only the second is the model you download:
 
 The numbering is also in this code, so a model on its own gives you neither the rules nor the placeholders.
 
-| Model | Language | `ANON_LANGUAGE` |
-|---|---|---|
-| [Kurdzik/flisak-anon](https://huggingface.co/Kurdzik/flisak-anon) | Polish | `pl` (default) |
-| [Kurdzik/flisak-anon-en](https://huggingface.co/Kurdzik/flisak-anon-en) | English | `en` |
+| Model | Language | `ANON_LANGUAGE` | Version and Hub revision served |
+|---|---|---|---|
+| [Kurdzik/flisak-anon](https://huggingface.co/Kurdzik/flisak-anon) | Polish | `pl` (default) | 0.1.0, `fc560a3d63e79d4c3fafd8a64546d316c4bb7b98` |
+| [Kurdzik/flisak-anon-en](https://huggingface.co/Kurdzik/flisak-anon-en) | English | `en` | 0.3.0, `262144474f373387b8b00c08c70c16d5c1b95c26` (tag `v0.3.0`) |
 
 Run one process per model. `ANON_LANGUAGE=en` adds English phone, SSN and National Insurance rules to the Polish rules.
+Each model is downloaded at the commit above, so a later upload to the Hub changes nothing until this code names it.
+
+flisak-anon-en 0.3.0 also has address labels (`B-ADDRESS`, `I-ADDRESS`). This code offers no `ADDRESS` feature yet, so
+it switches those two rows off: they never take a word, and every word gets the label the name rows give it.
 
 ## Run it
 
-With Docker. This builds a CPU image and downloads both models once, into a volume (about 1 GB each):
+With Docker. This builds a CPU image and downloads both models once, into a volume (about 1 GB each), and again
+when this code names another revision:
 
 ```
 cp .env.example .env    # then set ANON_API_KEY in it
@@ -36,7 +41,7 @@ healthy. Try the English one with the key from `.env`:
 
 ```
 curl -s localhost:8001/v1/anonymize -H "Authorization: Bearer $(grep ^ANON_API_KEY= .env | cut -d= -f2)" -H "Content-Type: application/json" -d '{
-  "model": "flisak-anon-en-0.1.0",
+  "model": "flisak-anon-en-0.3.0",
   "texts": ["John Smith called Mary Jones on 020 7946 0958. Later John Smith wrote back."],
   "features": ["PERSON", "PHONE"]
 }'
@@ -48,7 +53,8 @@ Without Docker, with [uv](https://docs.astral.sh/uv/) and Python 3.12:
 
 ```
 uv sync
-uv run hf download Kurdzik/flisak-anon-en --local-dir models/flisak-anon-en --exclude .gitattributes
+uv run hf download Kurdzik/flisak-anon-en --revision 262144474f373387b8b00c08c70c16d5c1b95c26 \
+  --local-dir models/flisak-anon-en --exclude .gitattributes
 rm -rf models/flisak-anon-en/.cache
 ANON_API_KEY=$(openssl rand -hex 24) ANON_MODEL_DIR=models/flisak-anon-en ANON_LANGUAGE=en uv run python -m flisak_anon.server
 ```
@@ -81,7 +87,8 @@ Numbers restart with each request.
 
 ## Limits
 
-A model misses some names. Check its card for the measured leak rates before relying on it where a missed name matters.
+A model misses some names. Check its card for the measured leak rates before relying on it where a missed name matters;
+flisak-anon-en 0.3.0's *PERSON alone* column is measured with the address rows off, as this code runs it.
 Home addresses are not detected. Card numbers written in one piece and foreign IBANs printed in groups stay readable.
 The service stores nothing and logs only counts and codes, never text.
 

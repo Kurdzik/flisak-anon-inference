@@ -46,6 +46,7 @@ FEATURES = (
     "CARD_NUMBER",
 )  # api.3
 MODEL_FEATURES = {"PERSON", "PHONE"}  # A4: only these run the model
+ADDRESS_LABELS = ("B-ADDRESS", "I-ADDRESS")  # flisak-anon-en 0.3.0's; api.3 offers no ADDRESS yet
 MAX_BODY = 2 * 1024 * 1024
 MAX_TEXTS = 64
 MAX_CHARS = 200_000  # all texts together
@@ -307,13 +308,19 @@ def verify(model_dir: Path) -> str:
 
 
 def load(model_dir: Path) -> Ner:
-    """The service's NER pipeline over the directory (anonymizer.py's settings, windowed), warmed up once."""
+    """The service's NER pipeline over the directory (anonymizer.py's settings, windowed), its address rows
+    switched off, warmed up once."""
     import tokenizers
     import torch
     from transformers import pipeline
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     pipe = pipeline("ner", model=str(model_dir), aggregation_strategy="simple", device=device)
+    # Nothing maps ADDRESS, so a name word an address row won would leak: those rows never win, and each word
+    # gets the label the other rows give it, as the model's card measures PERSON alone.
+    rows = [i for i, label in pipe.model.config.id2label.items() if label in ADDRESS_LABELS]
+    with torch.no_grad():
+        pipe.model.classifier.bias[rows] = float("-inf")
     ner = anonymizer.windowed(pipe, pipe.tokenizer)
     ner([WARMUP], **anonymizer.NER_KWARGS)
     log.info("model loaded device=%s tokenizers=%s", device, tokenizers.__version__)

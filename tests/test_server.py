@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 import uvicorn
+import yaml
 from fastapi.testclient import TestClient
 
 from flisak_anon import anonymizer, persons, server
@@ -352,6 +353,37 @@ def test_the_start_refuses_a_short_key_and_a_damaged_model(tmp_path: Path, monke
     (d / "config.json").write_text("changed")
     with pytest.raises(SystemExit, match="refusing to start: config.json does not match"):
         server.main()
+
+
+def test_the_address_rows_never_take_a_word(tmp_path: Path) -> None:
+    """flisak-anon-en 0.3.0's labels on a tiny model whose address rows would win every word."""
+    import torch
+    from transformers import BertConfig, BertForTokenClassification
+
+    labels = ["O", "B-PER", "I-PER", "B-ADDRESS", "I-ADDRESS"]
+    config = BertConfig(
+        vocab_size=3, hidden_size=8, num_hidden_layers=1, num_attention_heads=1, intermediate_size=8,
+        id2label=dict(enumerate(labels)), label2id={label: i for i, label in enumerate(labels)},
+    )  # fmt: skip
+    model = BertForTokenClassification(config)
+    with torch.no_grad():
+        model.classifier.weight.zero_()
+        model.classifier.bias.copy_(torch.tensor([0.0, 5.0, 0.0, 9.0, 9.0]))
+    model.save_pretrained(tmp_path)
+    tok = word_tokenizer()
+    tok.pad_token = "</s>"  # the pipeline batches
+    tok.save_pretrained(tmp_path)
+    found = server.load(tmp_path)(["John Smith, 221B Baker Street, London"], **anonymizer.NER_KWARGS)[0]
+    assert found and {e["entity_group"] for e in found} == {"PER"}
+
+
+def test_every_model_download_names_a_commit() -> None:
+    compose = yaml.safe_load((Path(__file__).parents[1] / "compose.yaml").read_text("utf-8"))
+    downloads = [s for name, s in compose["services"].items() if name.endswith("-model")]
+    assert len(downloads) == 2
+    for service in downloads:
+        assert re.fullmatch(r"[0-9a-f]{40}", service["environment"]["REVISION"])
+        assert '--revision "$$REVISION"' in service["command"][-1]
 
 
 def test_a_request_whose_client_left_while_it_waited_never_reaches_the_model(caplog) -> None:
